@@ -199,6 +199,7 @@ function abrirEdicaoEntrega(item) {
                             <option value="Agilize" ${item.origem === 'Agilize' ? 'selected' : ''}>Agilize</option>
                             <option value="Aiqfome" ${item.origem === 'Aiqfome' ? 'selected' : ''}>Aiqfome</option>
                             <option value="Bee" ${item.origem === 'Bee' ? 'selected' : ''}>Bee</option>
+                            <option value="iFood" ${item.origem === 'iFood' ? 'selected' : ''}>iFood</option>
                         </select>
                     </div>
                 </div>
@@ -243,6 +244,7 @@ function montarFormularioEntrega() {
                             <option value="Agilize">Agilize</option>
                             <option value="Aiqfome">Aiqfome</option>
                             <option value="Bee">Bee</option>
+                            <option value="iFood">iFood</option>
                         </select>
                     </div>
                 </div>
@@ -1414,7 +1416,7 @@ function renderizarEntregas() {
     const mesesAbrev = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const mesesCompletos = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
     const diasSemana = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
-        const origens = ["Todos", "Agilize", "Aiqfome", "Bee"];
+    const origens = ["Todos", "Agilize", "Aiqfome", "Bee", "iFood"];
 
     // 1. HTML DOS FILTROS
     let htmlFiltros = `
@@ -1669,7 +1671,8 @@ async function atualizarDadosCalendario(pularBuscaAnual = false) {
 const coresOrigemTooltip = {
     'Agilize': '#833ff6',
     'Aiqfome': '#03a097',
-    'Bee': '#ffcc00'
+    'Bee': '#ffcc00',
+    'iFood': '#ea1d2c'
 };
 
 function getTooltipCalendario() {
@@ -1750,7 +1753,8 @@ function configurarTooltipCalendario(dadosPorDia) {
     const coresOrigemTooltip = {
         'Agilize': '#833ff6',
         'Aiqfome': '#03a097',
-        'Bee': '#ffcc00'
+        'Bee': '#ffcc00',
+        'iFood': '#ea1d2c'
     };
 
     let tooltip = document.getElementById('tooltip-calendario');
@@ -1918,7 +1922,7 @@ async function atualizarGraficoFinancas() {
     const percEntregas = totalCategorias > 0 ? Math.round((totalEntregas / totalCategorias) * 100) : 0;
     const percServicos = totalCategorias > 0 ? 100 - percEntregas : 0;
 
-    const origens = ['Agilize', 'Aiqfome', 'Bee'];
+    const origens = ['Agilize', 'Aiqfome', 'Bee', 'iFood'];
     const dadosOrigem = origens.map(origem => {
         const valorItem = valorPorOrigem?.find(i => i.origem === origem);
         const contItem = contagemPorOrigem?.find(i => i.origem === origem);
@@ -1954,7 +1958,8 @@ async function atualizarGraficoFinancas() {
     const coresOrigem = {
         'Agilize': '#833ff6',
         'Aiqfome': '#03a097',
-        'Bee': '#ffcc00'
+        'Bee': '#ffcc00',
+        'iFood': '#ea1d2c'
     };
 
     const circulosOrigem = dadosOrigem.map(item => {
@@ -2071,7 +2076,7 @@ async function atualizarGraficoFinancas() {
                     <div style="width: 4px; height: 20px; background-color: #6366f1; border-radius: 2px;"></div>
                     <h3 style="font-size: 16px; font-weight: 600; color: #475569; margin: 0;">Relatório de entregas</h3>
                 </div>
-                <div style="display: flex; flex-direction: row; gap: 24px; justify-content: flex-start; align-items: center;">
+                <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 24px; justify-content: flex-start; align-items: center;">
                     ${circulosOrigem}
                 </div>
             </div>
@@ -2450,11 +2455,11 @@ async function renderizarDashboard(dataInicioForcada = null) {
 
     const domingo = new Date(referenciaCalendario);
     domingo.setHours(0, 0, 0, 0);
-    const diaSemana = referenciaCalendario.getDay(); // 0=Dom, 1=Seg...
+    const diaSemana = (referenciaCalendario.getDay() + 6) % 7;
     domingo.setDate(referenciaCalendario.getDate() - diaSemana); // Volta até o domingo da semana
 
     const mesesAbrev = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
-    const diasSemana = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
+    const diasSemana = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
 
     let htmlCalendario = `<div class="calendario-dashboard-compacto" style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; padding: 0; background: transparent;">`;     
     diasSemana.forEach(dia => { htmlCalendario += `<div class="dia-semana-card">${dia}</div>`; });
@@ -2535,7 +2540,7 @@ domingosUltimasSemanas.forEach(dom => {
     const metaValor = typeof metaDoMes !== 'undefined' ? metaDoMes : 5000;
     const percPrincipal = Math.min((ganhosAtuaisVisual / metaValor) * 100, 100);
 
-    const origens = ['Agilize', 'Aiqfome', 'Bee'];
+    const origens = ['Agilize', 'Aiqfome', 'Bee', 'iFood'];
     const dadosOrigem = origens.map(origem => {
         const valorItem = valorPorOrigem?.find(i => i.origem === origem);
         const contItem = contagemPorOrigem?.find(i => i.origem === origem);
@@ -2565,7 +2570,8 @@ domingosUltimasSemanas.forEach(dom => {
     const coresOrigem = {
         'Agilize': '#833ff6',
         'Aiqfome': '#03a097',
-        'Bee': '#ffcc00'
+        'Bee': '#ffcc00',
+        'iFood': '#ea1d2c'
     };
 
     const circuloGanhos = criarCirculoDash(250, 105, percPrincipal, "Ganhos do mês", ganhosAtuaisVisual, `Meta: R$${metaValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, 22, '30px', '15px', '12px');
@@ -2638,7 +2644,7 @@ domingosUltimasSemanas.forEach(dom => {
                             <div style="width: 4px; height: 20px; background-color: #6366f1; border-radius: 2px;"></div>
                             <h3 style="font-size: 16px; font-weight: 600; color: #475569; margin: 0;">Entregas de ${hoje.toLocaleString('pt-BR', { month: 'long' }).replace(/^\w/, c => c.toUpperCase())}</h3> 
                         </div>
-                        <div style="display: flex; flex-direction: row; gap: 12px; justify-content: flex-start; align-items: center;">
+                            <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 12px; justify-content: flex-start; align-items: center;">
                             ${circulosOrigemDash}
                         </div>
                     </div>
@@ -2706,7 +2712,7 @@ function renderizarGraficoSemanal(dadosOrdenados) {
     if (!barsContainer || !labelsContainer || !chartVisual) return;
 
     const META_MAXIMA = 150;
-    const diasSemanaNomes = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const diasSemanaNomes = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
     barsContainer.innerHTML = '';
     labelsContainer.innerHTML = '';
@@ -2850,7 +2856,7 @@ function gerarDatasSemanas() {
     const hoje = new Date();
     
     // Acha o domingo da semana atual
-    const dw = hoje.getDay();
+    const dw = (hoje.getDay() + 6) % 7;
     let domingoReferencia = new Date(hoje);
     domingoReferencia.setDate(hoje.getDate() - dw);
 
@@ -3005,6 +3011,7 @@ function montarFormularioCarteira(origemSelecionada = '') {
                             <option value="Agilize" ${origemSelecionada === 'Agilize' ? 'selected' : ''}>Agilize</option>
                             <option value="Aiqfome" ${origemSelecionada === 'Aiqfome' ? 'selected' : ''}>Aiqfome</option>
                             <option value="Bee" ${origemSelecionada === 'Bee' ? 'selected' : ''}>Bee</option>
+                            <option value="iFood" ${origemSelecionada === 'iFood' ? 'selected' : ''}>iFood</option>
                         </select>
                     </div>
                 </div>
@@ -3041,7 +3048,7 @@ async function renderizarCarteira() {
     const registros = resRegistros.data;
 
     // Saldo a receber por origem: Faturamento - Repasse - Taxa
-    const saldos = { 'Agilize': 0, 'Aiqfome': 0, 'Bee': 0 };
+    const saldos = { 'Agilize': 0, 'Aiqfome': 0, 'Bee': 0, 'iFood': 0 };
     todos.forEach(r => {
         if (!(r.origem in saldos)) return;
         const v = Number(r.valor) || 0;
@@ -3056,12 +3063,12 @@ async function renderizarCarteira() {
     const coresOrigem = {
         'Agilize': { bg: '#833ff6', texto: '#ffffff' },
         'Aiqfome': { bg: '#03a097', texto: '#ffffff' },
-        'Bee':     { bg: '#ffcc00', texto: '#1f2937' }
+        'Bee':     { bg: '#ffcc00', texto: '#1f2937' },
+        'iFood':   { bg: '#ea1d2c', texto: '#ffffff' }
     };
 
     const iconeCarteira = (cor) => `
-        <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="${cor}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.85; flex-shrink: 0;">
-            <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="${cor}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.85; flex-shrink: 0;">            <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
             <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
         </svg>
     `;
@@ -3073,8 +3080,7 @@ async function renderizarCarteira() {
             <div class="card-saldo-carteira" style="background: ${c.bg}; color: ${c.texto};">
                 ${iconeCarteira(c.texto)}
                 <div style="text-align: right;">
-                    <div style="font-size: 24px; font-weight: 700; line-height: 1.1;">${formatarSaldo(saldos[origem])}</div>
-                    <div style="font-size: 13px; opacity: 0.9; margin-top: 4px;">${origem}</div>
+                    <div style="font-size: 23px; font-weight: 700; line-height: 1.1;">${formatarSaldo(saldos[origem])}</div>
                 </div>
             </div>
         `;
@@ -3402,6 +3408,7 @@ function abrirEdicaoRegistro(item) {
                             <option value="Agilize" ${item.origem === 'Agilize' ? 'selected' : ''}>Agilize</option>
                             <option value="Aiqfome" ${item.origem === 'Aiqfome' ? 'selected' : ''}>Aiqfome</option>
                             <option value="Bee" ${item.origem === 'Bee' ? 'selected' : ''}>Bee</option>
+                            <option value="iFood" ${item.origem === 'iFood' ? 'selected' : ''}>iFood</option>
                         </select>
                     </div>
                 </div>
