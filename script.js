@@ -1517,6 +1517,39 @@ function renderizarEntregas() {
     atualizarDadosCalendario();
 }
 
+// Busca os registros de Ajuste da carteira num período (opcionalmente filtrando por origem)
+async function buscarAjustes(dataInicio, dataFim, origem = 'Todos') {
+    let query = _supabase
+        .from('carteira')
+        .select('data, valor, origem')
+        .eq('tipo', 'Ajuste')
+        .gte('data', dataInicio)
+        .lte('data', dataFim);
+
+    if (origem !== 'Todos') {
+        query = query.eq('origem', origem);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+        console.error(error);
+        return [];
+    }
+    return data || [];
+}
+
+// Soma uma lista de ajustes: { total, porOrigem: { Bee: 10, iFood: 5 } }
+function somarAjustes(ajustes) {
+    const porOrigem = {};
+    let total = 0;
+    ajustes.forEach(aj => {
+        const v = Number(aj.valor) || 0;
+        total += v;
+        porOrigem[aj.origem] = (porOrigem[aj.origem] || 0) + v;
+    });
+    return { total, porOrigem };
+}
+
 async function atualizarDadosCalendario(pularBuscaAnual = false) {
     const mesSelect = document.getElementById('filtro-mes').value;
     const anoSelect = document.getElementById('filtro-ano').value;
@@ -1579,14 +1612,15 @@ async function atualizarDadosCalendario(pularBuscaAnual = false) {
         promessaAnualValor = queryAnualValor;
     }
 
-    const [resMensal, resAnual, resAnualValor] = await Promise.all([
+    // Ajustes do ano inteiro (serve pro calendário do mês e pro histórico anual)
+    const [resMensal, resAnual, resAnualValor, ajustesAno] = await Promise.all([
         queryMensal,
         promessaAnual,
-        promessaAnualValor
+        promessaAnualValor,
+        buscarAjustes(`${anoNum}-01-01`, `${anoNum}-12-31T23:59:59`, origem)
     ]);
 
-    // 4. PREENCHIMENTO DO CALENDÁRIO (Lógica corrigida)
-    // 4. PREENCHIMENTO DO CALENDÁRIO (Lógica corrigida)
+    // 4. PREENCHIMENTO DO CALENDÁRIO
     const dadosCalendarioPorDia = {};
     if (!resMensal.error && resMensal.data) {
         // Criamos um mapa para somar as quantidades por dia primeiro
@@ -1605,6 +1639,21 @@ async function atualizarDadosCalendario(pularBuscaAnual = false) {
             }
             dadosCalendarioPorDia[dia].total += valorTotalEntrega;
             dadosCalendarioPorDia[dia].origens[entrega.origem] = (dadosCalendarioPorDia[dia].origens[entrega.origem] || 0) + valorTotalEntrega;
+        });
+
+        // Soma os Ajustes do mês no valor do dia/origem escolhido (não mexe na quantidade)
+        ajustesAno.forEach(aj => {
+            const dataPura = aj.data.split('T')[0];
+            if (!dataPura.startsWith(`${anoNum}-${mesFormatado}-`)) return;
+
+            const dia = parseInt(dataPura.split('-')[2]);
+            const valorAjuste = Number(aj.valor) || 0;
+
+            if (!dadosCalendarioPorDia[dia]) {
+                dadosCalendarioPorDia[dia] = { total: 0, origens: {} };
+            }
+            dadosCalendarioPorDia[dia].total += valorAjuste;
+            dadosCalendarioPorDia[dia].origens[aj.origem] = (dadosCalendarioPorDia[dia].origens[aj.origem] || 0) + valorAjuste;
         });
 
         // Agora aplicamos os totais aos cards, evitando o acúmulo de texto
@@ -1663,6 +1712,15 @@ async function atualizarDadosCalendario(pularBuscaAnual = false) {
                 dadosAnualPorMes[mesItem].origens[item.origem] = (dadosAnualPorMes[mesItem].origens[item.origem] || 0) + valor;
             });
         }
+
+        // Soma os Ajustes de cada mês no tooltip anual
+        ajustesAno.forEach(aj => {
+            const mesItem = parseInt(aj.data.split('T')[0].split('-')[1]) - 1;
+            const valorAjuste = Number(aj.valor) || 0;
+
+            dadosAnualPorMes[mesItem].total += valorAjuste;
+            dadosAnualPorMes[mesItem].origens[aj.origem] = (dadosAnualPorMes[mesItem].origens[aj.origem] || 0) + valorAjuste;
+        });
 
         configurarTooltipAnual(dadosAnualPorMes);
     }
@@ -1912,8 +1970,9 @@ async function atualizarGraficoFinancas() {
     const { data: valorPorOrigem } = await _supabase.from('resumo_entregas_mensais').select('origem, total_valor').eq('mes_referencia', dataReferenciaView);
     const { data: contagemPorOrigem } = await _supabase.from('resumo_entregas_contagem').select('origem, total_entregas').eq('mes_referencia', dataReferenciaView);
     const { data: contas } = await _supabase.from('contas').select(`*, contas_parcelas (id, status, valor, data)`).order('id', { ascending: false });
+    const ajMes = somarAjustes(await buscarAjustes(dataInicio, dataFim));
 
-    const totalEntregas = dataEntregas?.reduce((acc, item) => acc + (item.total_valor || 0), 0) || 0;
+    const totalEntregas = (dataEntregas?.reduce((acc, item) => acc + (item.total_valor || 0), 0) || 0) + ajMes.total;
     const totalServicos = dataServicos?.reduce((acc, item) => acc + ((item.valor || 0) - (item.gasto || 0)), 0) || 0;
     const ganhosAtuaisVisual = totalEntregas + totalServicos;
 
@@ -1928,7 +1987,7 @@ async function atualizarGraficoFinancas() {
         const contItem = contagemPorOrigem?.find(i => i.origem === origem);
         return {
             origem,
-            valor: valorItem?.total_valor || 0,
+            valor: (valorItem?.total_valor || 0) + (ajMes.porOrigem[origem] || 0),
             quantidade: contItem?.total_entregas || 0
         };
     });
@@ -2515,11 +2574,12 @@ domingosUltimasSemanas.forEach(dom => {
     const dataFimBusca = `${anoReferencia}-${mesReferenciaString}-${ultimoDiaMes}T23:59:59`;
 
 
-    const [resValor, resContagem, resEntregas, resServicos] = await Promise.all([
+    const [resValor, resContagem, resEntregas, resServicos, ajustesMes] = await Promise.all([
         _supabase.from('resumo_entregas_mensais').select('origem, total_valor').eq('mes_referencia', dataReferenciaView),
         _supabase.from('resumo_entregas_contagem').select('origem, total_entregas').eq('mes_referencia', dataReferenciaView),
         _supabase.from('resumo_entregas_mensais').select('total_valor').eq('mes_referencia', dataReferenciaView),
-        _supabase.from('servicos').select('valor, gasto').gte('data', dataInicioBusca).lte('data', dataFimBusca)
+        _supabase.from('servicos').select('valor, gasto').gte('data', dataInicioBusca).lte('data', dataFimBusca),
+        buscarAjustes(dataInicioBusca, dataFimBusca)
     ]);
 
     // --- TRAVA DE SEGURANÇA (Erro 2: Race Condition) ---
@@ -2532,7 +2592,8 @@ domingosUltimasSemanas.forEach(dom => {
     const dataServicos = resServicos.data;
 
     // --- CÁLCULOS ---
-    const totalEntregas = dataEntregas?.reduce((acc, item) => acc + (item.total_valor || 0), 0) || 0;
+    const ajMes = somarAjustes(ajustesMes);
+    const totalEntregas = (dataEntregas?.reduce((acc, item) => acc + (item.total_valor || 0), 0) || 0) + ajMes.total;
     const totalServicos = dataServicos?.reduce((acc, item) => acc + ((item.valor || 0) - (item.gasto || 0)), 0) || 0;
     const ganhosAtuaisVisual = totalEntregas + totalServicos;
     
@@ -2544,7 +2605,7 @@ domingosUltimasSemanas.forEach(dom => {
     const dadosOrigem = origens.map(origem => {
         const valorItem = valorPorOrigem?.find(i => i.origem === origem);
         const contItem = contagemPorOrigem?.find(i => i.origem === origem);
-        return { origem, valor: valorItem?.total_valor || 0, quantidade: contItem?.total_entregas || 0 };
+        return { origem, valor: (valorItem?.total_valor || 0) + (ajMes.porOrigem[origem] || 0), quantidade: contItem?.total_entregas || 0 };
     });
     const totalValorOrigens = dadosOrigem.reduce((acc, i) => acc + i.valor, 0);
 
@@ -2690,15 +2751,16 @@ async function buscarGanhosTotaisDoMes(mes, ano) {
     const dataReferenciaView = `${anoNum}-${mesFormatado}-01`;
 
     // Executa as buscas simultaneamente para performance
-    const [resEntregas, resServicos] = await Promise.all([
+    const [resEntregas, resServicos, ajustesMes] = await Promise.all([
         _supabase.from('resumo_entregas_mensais').select('total_valor').eq('mes_referencia', dataReferenciaView),
-        _supabase.from('servicos').select('valor, gasto').gte('data', dataInicio).lte('data', dataFim)
+        _supabase.from('servicos').select('valor, gasto').gte('data', dataInicio).lte('data', dataFim),
+        buscarAjustes(dataInicio, dataFim)
     ]);
 
     // PROTEÇÃO RACE CONDITION: Se o usuário mudou de aba enquanto o Supabase respondia, para aqui.
     if (meuIdNavegacaoBusca !== navegacaoAtualId) return 0;
 
-    const totalEntregas = resEntregas.data?.reduce((acc, item) => acc + (item.total_valor || 0), 0) || 0;
+        const totalEntregas = (resEntregas.data?.reduce((acc, item) => acc + (item.total_valor || 0), 0) || 0) + somarAjustes(ajustesMes).total;
     const totalServicos = resServicos.data?.reduce((acc, item) => acc + ((item.valor || 0) - (item.gasto || 0)), 0) || 0;
 
     return totalEntregas + totalServicos;
@@ -2777,11 +2839,16 @@ async function buscarDadosDashboardSemanal(dataInicioSemana) {
     const inicio = formatarLocal(dataInicioSemana);
     const fim = formatarLocal(dataFimSemana);
 
-    const { data, error } = await _supabase
-        .from('entregas') 
-        .select('data, quantidade, valor, origem')
-        .gte('data', inicio)
-        .lte('data', fim);
+    const [resEntregas, ajustes] = await Promise.all([
+        _supabase
+            .from('entregas') 
+            .select('data, quantidade, valor, origem')
+            .gte('data', inicio)
+            .lte('data', fim),
+        buscarAjustes(inicio, fim)
+    ]);
+
+    const { data, error } = resEntregas;
 
     if (!error && data) {
         const totaisPorDia = {};
@@ -2803,6 +2870,18 @@ async function buscarDadosDashboardSemanal(dataInicioSemana) {
             }
             dadosCalendarioPorDia[diaDoMes].total += valorTotalEntrega;
             dadosCalendarioPorDia[diaDoMes].origens[entrega.origem] = (dadosCalendarioPorDia[diaDoMes].origens[entrega.origem] || 0) + valorTotalEntrega;
+        });
+
+        // Soma os Ajustes no valor do dia/origem (não mexe na quantidade de entregas)
+        ajustes.forEach(aj => {
+            const diaDoMes = parseInt(aj.data.split('T')[0].split('-')[2]);
+            const valorAjuste = Number(aj.valor) || 0;
+
+            if (!dadosCalendarioPorDia[diaDoMes]) {
+                dadosCalendarioPorDia[diaDoMes] = { total: 0, origens: {} };
+            }
+            dadosCalendarioPorDia[diaDoMes].total += valorAjuste;
+            dadosCalendarioPorDia[diaDoMes].origens[aj.origem] = (dadosCalendarioPorDia[diaDoMes].origens[aj.origem] || 0) + valorAjuste;
         });
 
         const elementoSoma = document.getElementById('soma-semanal-valor');
@@ -3002,6 +3081,7 @@ function montarFormularioCarteira(origemSelecionada = '') {
                             <option value="Faturamento">Faturamento</option>
                             <option value="Repasse">Repasse</option>
                             <option value="Taxa">Taxa</option>
+                            <option value="Ajuste">Ajuste</option>
                         </select>
                     </div>
                     <div class="input-group">
@@ -3052,7 +3132,7 @@ async function renderizarCarteira() {
     todos.forEach(r => {
         if (!(r.origem in saldos)) return;
         const v = Number(r.valor) || 0;
-        saldos[r.origem] += (r.tipo === 'Faturamento') ? v : -v;
+        saldos[r.origem] += (r.tipo === 'Faturamento' || r.tipo === 'Ajuste') ? v : -v;
     });
 
     const formatarSaldo = (v) => {
@@ -3090,7 +3170,8 @@ async function renderizarCarteira() {
     const iconesTipo = {
         'Faturamento': 'imagens/faturamento.png',
         'Repasse':     'imagens/repasse.png',
-        'Taxa':        'imagens/taxa.png'
+        'Taxa':        'imagens/taxa.png',
+        'Ajuste':      'imagens/ajuste.png'
     };
 
 const formatarDataCard = (dataStr) => {
@@ -3400,6 +3481,7 @@ function abrirEdicaoRegistro(item) {
                             <option value="Faturamento" ${item.tipo === 'Faturamento' ? 'selected' : ''}>Faturamento</option>
                             <option value="Repasse" ${item.tipo === 'Repasse' ? 'selected' : ''}>Repasse</option>
                             <option value="Taxa" ${item.tipo === 'Taxa' ? 'selected' : ''}>Taxa</option>
+                            <option value="Ajuste" ${item.tipo === 'Ajuste' ? 'selected' : ''}>Ajuste</option>
                         </select>
                     </div>
                     <div class="input-group">
